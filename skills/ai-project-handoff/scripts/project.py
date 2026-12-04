@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 ROOT = Path(os.environ.get("AIWORK_ROOT", str(Path.home() / "aiwork"))).expanduser()
 VAULT = os.environ.get("AIWORK_VAULT")
+NOTE_DIR = os.environ.get("AIWORK_NOTE_DIR", "70-工作流/AI对话项目总结")
 TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "README.template.md"
 STATE = ".aiwork.json"
 PROJECT_GUIDE = """# 项目入口
@@ -66,17 +67,37 @@ def folder_name(title, key):
 
 def load_state(project):
     state = json.loads((project / STATE).read_text(encoding="utf-8"))
-    if not isinstance(state["note"], str) or state["note"] != Path(state["note"]).name or state["note"] in {"", ".", ".."}:
-        raise ValueError("Invalid Obsidian project name in metadata.")
+    validate_note_name(state["note"])
     return state
 
 
+def validate_note_name(name):
+    if not isinstance(name, str) or "\\" in name or any(
+        part in {"", ".", ".."} or re.search(r'[<>:"|?*\x00-\x1f]', part)
+        for part in name.split("/")
+    ):
+        raise ValueError("Invalid relative Obsidian project path.")
+
+
 def note_folder(vault, name):
-    parent = (vault / "30-项目").resolve()
-    folder = (parent / name).resolve()
-    if folder.parent != parent:
+    validate_note_name(name)
+    validate_note_name(NOTE_DIR)
+    vault = vault.expanduser().resolve()
+    parent = vault / NOTE_DIR
+    if parent.resolve() != parent:
+        raise ValueError(f"Obsidian notes path must stay within the vault: {parent}")
+    expected = parent / name
+    folder = expected.resolve()
+    if folder != expected or not folder.is_relative_to(parent):
         raise ValueError(f"Obsidian project path leaves its parent: {folder}")
     return folder
+
+
+def find_projects(root, key):
+    paths = [*root.glob(f"*--{key}"),
+             *(root / "历史档案/对话").glob(f"*/*/*--{key}"),
+             *(root / "历史档案/项目").glob(f"*--{key}")]
+    return [path for path in paths if path.is_dir()]
 
 
 def sync(project, vault, *, accept_mirror=False):
@@ -106,22 +127,39 @@ def init(args):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", args.id):
         raise ValueError("Use a stable ID of 1–80 ASCII letters, digits, hyphens or underscores.")
     root = args.root.resolve()
-    name = folder_name(args.title, args.id)
-    if args.project:
+    key = args.id
+    name = folder_name(args.title, key)
+    project_root = None
+    if args.existing_project:
+        project_root = args.existing_project.resolve(strict=True)
+        if not project_root.is_dir():
+            raise ValueError(f"Existing project root must be a directory: {project_root}")
+        project = project_root / "ai"
+        if project.resolve() != project:
+            raise ValueError(f"The ai directory must stay inside its project: {project}")
+        if project.is_dir() and not (project / STATE).exists() and any(project.iterdir()):
+            raise ValueError(f"The existing ai directory is not empty and has no AIWork record: {project}")
+        if (project / STATE).exists():
+            key = load_state(project)["id"]
+        else:
+            fingerprint = hashlib.sha256(os.fsencode(os.path.normcase(str(project_root)))).hexdigest()[:16]
+            key = f"project-{fingerprint}"
+        name = folder_name(args.title, key)
+    elif args.project:
         project = args.project.resolve()
     else:
-        matches = [p for p in root.glob(f"*--{args.id}") if p.is_dir()]
+        matches = find_projects(root, args.id)
         if len(matches) > 1:
             raise ValueError("Multiple projects have this ID. Specify --project.")
         project = (matches[0] if matches else root / name).resolve()
-        if project.parent != root:
+        if project == root or not project.is_relative_to(root):
             raise ValueError("The default project must stay under the AIWork root.")
     project.mkdir(parents=True, exist_ok=True)
     state_file = project / STATE
-    state = {"id": args.id, "title": args.title, "note": name}
+    state = {"id": key, "title": args.title, "note": name}
     write_atomic(state_file, (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode("utf-8"), create=True)
     state = load_state(project)
-    if state["id"] != args.id:
+    if state["id"] != key:
         raise ValueError(f"Project already belongs to {state['id']}: {project}")
     for label in ("输入", "中间", "输出"):
         folder = project / label
@@ -139,6 +177,8 @@ def init(args):
     }
     template = TEMPLATE.read_text(encoding="utf-8")
     markdown = re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match[1]], template)
+    if project_root:
+        markdown = markdown.replace("## 文件与发布\n", f"## 文件与发布\n\n- [↗ 原项目根目录]({project_root.as_uri()})\n", 1)
     write_atomic(project / "README.md", markdown.encode("utf-8"), create=True)
     install_rules(project)
     sync(project, args.vault)
@@ -151,7 +191,9 @@ def main():
     start.add_argument("--id", required=True)
     start.add_argument("--title", required=True)
     start.add_argument("--root", type=Path, default=ROOT)
-    start.add_argument("--project", type=Path)
+    location = start.add_mutually_exclusive_group()
+    location.add_argument("--project", type=Path)
+    location.add_argument("--existing-project", type=Path, help="Use the ai folder inside this existing project root")
     for name in ("source", "requirements", "method", "deliverable", "next"):
         start.add_argument(f"--{name}", required=True)
     rules = commands.add_parser("rules")

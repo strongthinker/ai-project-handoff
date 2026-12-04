@@ -5,9 +5,11 @@ description: Start or resume any top-level user conversation as an AIWork projec
 
 # 跨 AI 项目接续
 
-每个新主对话自动建档，包括单次问答。属于已有项目的续聊和同一项目的 agent 子任务使用已有目录。父 agent 传项目路径和任务范围，由父 agent 合并共享 README 的变更。用户指定路径优先。工作区默认 `~/aiwork`，可用 `AIWORK_ROOT` 或 `--root` 指定。Obsidian 库需用 `AIWORK_VAULT` 或 `--vault` 指定。
+每个新主对话自动建档，包括单次问答。属于已有项目的续聊和同一项目的 agent 子任务使用已有目录。父 agent 传项目路径和任务范围，由父 agent 合并共享 README 的变更。用户指定路径优先。工作区默认使用用户目录下的 aiwork。通过 AIWORK_ROOT 或 --root 指定工作区，通过 AIWORK_VAULT 或 --vault 指定 Obsidian 库。
 
 ## 开工或接手
+
+用户在开工前明确提供项目根路径并指定在该项目工作时，在根目录下创建或复用 `ai/`。素材路径和工作目录本身不作为新增项目入口。项目内所有对话和子任务共用该目录及一份 Obsidian 项目记录。项目原有材料、试验和成果目录在 README 中引用。独立对话默认在 AIWork 根建档。
 
 1. 有项目路径、同一对话 ID 或明确的已有项目时，先打开项目 README。按「接续摘要」核对当前状态、关键决定、工作文件、版本及下一步。优先查阅相关文件和最近修改记录，按需翻旧对话。续聊时补记新会话来源；独立问答也要建项目。
 2. 新对话先建 `README.md`、`AGENTS.md`、`输入/`、`中间/`、`输出/`，给用户项目绝对路径并建立对应 Obsidian 项目记录。使用 [建档与同步](references/setup.md) 中的操作方式；也可用 [README 模板](assets/README.template.md) 手工执行。
@@ -24,3 +26,7 @@ description: Start or resume any top-level user conversation as an AIWork projec
 - 项目 README 为主记录。Obsidian 保留镜像及可单独编辑的项目索引。用户在镜像上做了修改时，先合并到主记录再同步；同步失败时保留项目里的工作并说明状态。
 - 客户端无法访问本地路径或工具时，经可用文件连接接续；确实无法写盘时，在当前对话保留交接内容并注明本地项目尚未建立或同步。回复中的交接内容不等于本地写入成功。
 
+
+Obsidian 的「30-项目」用于用户实际开展的项目。AI 对话、平台项目的索引和 AIWork 的接续 README 归入「70-工作流 / AI对话项目总结」。AI 参与实体项目时，项目实际笔记仍在「30-项目」，AI 接续记录仍归「70-工作流」。
+
+可用 AIWORK_NOTE_DIR 指定库内的对话记录目录，参见建档与同步说明。
